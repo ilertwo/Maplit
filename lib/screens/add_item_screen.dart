@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../core/utils/date_format.dart';
+import '../core/utils/validators.dart';
 import '../core/widgets/custom_text_field.dart';
+import '../core/widgets/image_picker_sheet.dart';
 import '../core/widgets/primary_button.dart';
-import 'item_details_screen.dart';
+import '../models/loan_item.dart';
+import '../providers/loan_provider.dart';
+import '../core/widgets/loan_image.dart';
 
 class AddItemScreen extends StatefulWidget {
   const AddItemScreen({super.key});
@@ -11,18 +17,88 @@ class AddItemScreen extends StatefulWidget {
 }
 
 class _AddItemScreenState extends State<AddItemScreen> {
-  final TextEditingController _nameController = TextEditingController(text: 'Hair dryer');
-  final TextEditingController _personController = TextEditingController(text: 'Roma');
-  final TextEditingController _dateController = TextEditingController(text: 'Oct 03, 2026');
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _person = TextEditingController();
+  final _date = TextEditingController();
 
-  bool _isLend = true; // true = Lend, false = Borrow
+  LoanType _type = LoanType.lent; // Lend = "Give this to me"
+  DateTime? _dueDate;
+  String _image = 'assets/images/6.png';
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _personController.dispose();
-    _dateController.dispose();
+    _name.dispose();
+    _person.dispose();
+    _date.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueDate ?? now,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 5),
+    );
+    if (picked != null) {
+      setState(() {
+        _dueDate = picked;
+        _date.text = formatDate(picked);
+      });
+    }
+  }
+
+  Future<void> _pickImage() async {
+    final path = await pickLoanImage(context, selected: _image);
+    if (path != null) setState(() => _image = path);
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    context.read<LoanProvider>().add(
+      title: _name.text,
+      contact: _person.text,
+      type: _type,
+      dueDate: _dueDate!,
+      imageAsset: _image,
+    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Item added')));
+    Navigator.pop(context);
+  }
+
+  Widget _typeOption(String label, LoanType value, BorderRadius radius) {
+    final selected = _type == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _type = value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFEFE7F8) : Colors.transparent,
+            borderRadius: radius,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (selected) ...[
+                const Icon(Icons.check, size: 18, color: Color(0xFF6B4FA0)),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: selected ? const Color(0xFF6B4FA0) : Colors.black87,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -46,183 +122,94 @@ class _AddItemScreenState extends State<AddItemScreen> {
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.asset(
-                      'assets/images/6.png',
-                      height: 190,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: LoanImage(_image, height: 190, width: double.infinity),
                     ),
-                  ),
-                  Positioned(
-                    bottom: 4,
-                    right: 4,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF6B4FA0),
-                        shape: BoxShape.circle,
-                      ),
-                      child: IconButton(
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.edit, color: Colors.white, size: 20),
-                        onPressed: () {},
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              const CustomTextField(
-                labelText: 'Item name',
-                prefixIcon: Icon(Icons.search, color: Colors.black54),
-                hintText: 'Item name',
-              ),
-              const SizedBox(height: 16),
-
-              // Поле вводу "Contact person"
-              const CustomTextField(
-                labelText: 'Contact person',
-                prefixIcon: const Icon(Icons.person_outline, color: Colors.black54),
-                hintText: 'Contact person',
-              ),
-              const SizedBox(height: 16),
-
-              // Перемикач "Type" (Lend / Borrow)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade400),
-                      borderRadius: BorderRadius.circular(4),
-                      color: Colors.white,
-                    ),
-                    child: Row(
-                      children: [
-                        // Кнопка Lend
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setState(() => _isLend = true),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              decoration: BoxDecoration(
-                                color: _isLend ? const Color(0xFFEFE7F8) : Colors.transparent,
-                                borderRadius: const BorderRadius.horizontal(left: Radius.circular(4)),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (_isLend) ...[
-                                    const Icon(Icons.check, size: 18, color: Color(0xFF6B4FA0)),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  Text(
-                                    'Lend',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: _isLend ? const Color(0xFF6B4FA0) : Colors.black87,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                    Positioned(
+                      bottom: 4,
+                      right: 4,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF6B4FA0),
+                          shape: BoxShape.circle,
                         ),
-                        Container(width: 1, height: 48, color: Colors.grey.shade400),
-                        // Кнопка Borrow
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setState(() => _isLend = false),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              decoration: BoxDecoration(
-                                color: !_isLend ? const Color(0xFFEFE7F8) : Colors.transparent,
-                                borderRadius: const BorderRadius.horizontal(right: Radius.circular(4)),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (!_isLend) ...[
-                                    const Icon(Icons.check, size: 18, color: Color(0xFF6B4FA0)),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  Text(
-                                    'Borrow',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: !_isLend ? const Color(0xFF6B4FA0) : Colors.black87,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.edit,
+                              color: Colors.white, size: 20),
+                          onPressed: _pickImage,
                         ),
-                      ],
+                      ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                CustomTextField(
+                  controller: _name,
+                  labelText: 'Item name',
+                  hintText: 'Item name',
+                  prefixIcon: const Icon(Icons.search, color: Colors.black54),
+                  validator: (v) => Validators.required(v, 'Item name'),
+                ),
+                const SizedBox(height: 16),
+                CustomTextField(
+                  controller: _person,
+                  labelText: 'Contact person',
+                  hintText: 'Contact person',
+                  prefixIcon:
+                  const Icon(Icons.person_outline, color: Colors.black54),
+                  validator: (v) => Validators.required(v, 'Contact person'),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.grey.shade400),
+                    borderRadius: BorderRadius.circular(4),
+                    color: Colors.white,
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Поле вибору дати "Return date"
-              CustomTextField(
-                controller: _dateController,
-                labelText: 'Return date',
-                hintText: 'DD.MM.YYYY',
-                prefixIcon: const Icon(Icons.calendar_today_outlined, color: Colors.black54),
-                readOnly: true,
-                onTap: () async {
-                  DateTime? pickedDate = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime(2026, 10, 3),
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2030),
-                  );
-                  if (pickedDate != null) {
-                    setState(() {
-                      String day = pickedDate.day.toString().padLeft(2, '0');
-                      String month = pickedDate.month.toString().padLeft(2, '0');
-                      _dateController.text = "$day.$month.${pickedDate.year}";
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 24),
-            ],
+                  child: Row(
+                    children: [
+                      _typeOption('Lend', LoanType.lent,
+                          const BorderRadius.horizontal(left: Radius.circular(4))),
+                      Container(width: 1, height: 48, color: Colors.grey.shade400),
+                      _typeOption('Borrow', LoanType.borrowed,
+                          const BorderRadius.horizontal(right: Radius.circular(4))),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                CustomTextField(
+                  controller: _date,
+                  labelText: 'Return date',
+                  hintText: 'DD.MM.YYYY',
+                  prefixIcon: const Icon(Icons.calendar_today_outlined,
+                      color: Colors.black54),
+                  readOnly: true,
+                  onTap: _pickDate,
+                  validator: (v) => Validators.required(v, 'Return date'),
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
       ),
-      // Кнопка "Save"
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.only(left: 24.0, right: 24.0, bottom: 24.0, top: 8.0),
-          child: PrimaryButton(
-            text: 'Save',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const ItemDetailsScreen(
-                    title: 'Hair dryer',
-                    imageUrl: 'assets/images/6.png',
-                    updatedText: 'Updated 2 days ago',
-                    dateText: '03.09.2026',
-                  ),
-                ),
-              );
-            },
-          ),
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: PrimaryButton(text: 'Save', onPressed: _save),
         ),
       ),
     );

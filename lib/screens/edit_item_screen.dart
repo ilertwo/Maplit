@@ -1,26 +1,84 @@
 import 'package:flutter/material.dart';
-import '../core/widgets/primary_button.dart';
+import 'package:provider/provider.dart';
+import '../core/utils/date_format.dart';
+import '../core/utils/validators.dart';
 import '../core/widgets/custom_text_field.dart';
-import 'item_details_screen.dart';
+import '../core/widgets/image_picker_sheet.dart';
+import '../core/widgets/primary_button.dart';
+import '../models/loan_item.dart';
+import '../providers/loan_provider.dart';
+import '../core/widgets/loan_image.dart';
 
 class EditItemScreen extends StatefulWidget {
-  const EditItemScreen({super.key});
+  final String itemId;
+
+  const EditItemScreen({super.key, required this.itemId});
 
   @override
   State<EditItemScreen> createState() => _EditItemScreenState();
 }
 
 class _EditItemScreenState extends State<EditItemScreen> {
-  final TextEditingController _nameController = TextEditingController(text: 'Hair dryer');
-  final TextEditingController _personController = TextEditingController(text: 'Roma');
-  final TextEditingController _dateController = TextEditingController(text: '25.09.2026');
+  final _formKey = GlobalKey<FormState>();
+  late final LoanItem _item;
+  late final TextEditingController _name;
+  late final TextEditingController _person;
+  late final TextEditingController _date;
+  late DateTime _dueDate;
+  late String _image;
+
+  @override
+  void initState() {
+    super.initState();
+    _item = context.read<LoanProvider>().byId(widget.itemId)!;
+    _name = TextEditingController(text: _item.title);
+    _person = TextEditingController(text: _item.contact);
+    _dueDate = _item.dueDate;
+    _date = TextEditingController(text: formatDate(_dueDate));
+    _image = _item.imageAsset;
+  }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _personController.dispose();
-    _dateController.dispose();
+    _name.dispose();
+    _person.dispose();
+    _date.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(DateTime.now().year + 5),
+    );
+    if (picked != null) {
+      setState(() {
+        _dueDate = picked;
+        _date.text = formatDate(picked);
+      });
+    }
+  }
+
+  Future<void> _pickImage() async {
+    final path = await pickLoanImage(context, selected: _image);
+    if (path != null) setState(() => _image = path);
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    context.read<LoanProvider>().update(
+      _item.copyWith(
+        title: _name.text.trim(),
+        contact: _person.text.trim(),
+        dueDate: _dueDate,
+        imageAsset: _image,
+      ),
+    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Item updated')));
+    Navigator.pop(context);
   }
 
   @override
@@ -50,87 +108,77 @@ class _EditItemScreenState extends State<EditItemScreen> {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Image.asset(
-                  'assets/images/3.png',
-                  height: 190,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: LoanImage(_image, height: 190, width: double.infinity),
+                    ),
+                    Positioned(
+                      bottom: 4,
+                      right: 4,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF6B4FA0),
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.edit,
+                              color: Colors.white, size: 20),
+                          onPressed: _pickImage,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 24),
-
-              // Поле вводу "Item name"
-              CustomTextField(
-                controller: _nameController,
-                labelText: 'Item name',
-                hintText: 'Enter item name',
-                prefixIcon: const Icon(Icons.search, color: Colors.black54),
-              ),
-              const SizedBox(height: 16),
-
-              // Поле вводу "Contact person"
-              CustomTextField(
-                controller: _personController,
-                labelText: 'Contact person',
-                hintText: 'Enter contact name',
-                prefixIcon: const Icon(Icons.person_outline, color: Colors.black54),
-              ),
-              const SizedBox(height: 16),
-
-              // Поле вибору дати "Return date"
-              CustomTextField(
-                controller: _dateController,
-                labelText: 'Return date',
-                hintText: 'DD.MM.YYYY',
-                prefixIcon: const Icon(Icons.calendar_today_outlined, color: Colors.black54),
-                readOnly: true,
-                onTap: () async {
-                  DateTime? pickedDate = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime(2027, 10, 23),
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2030),
-                  );
-                  if (pickedDate != null) {
-                    setState(() {
-                      String day = pickedDate.day.toString().padLeft(2, '0');
-                      String month = pickedDate.month.toString().padLeft(2, '0');
-                      _dateController.text = "$day.$month.${pickedDate.year}";
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 24),
-            ],
+                const SizedBox(height: 24),
+                CustomTextField(
+                  controller: _name,
+                  labelText: 'Item name',
+                  hintText: 'Enter item name',
+                  prefixIcon: const Icon(Icons.search, color: Colors.black54),
+                  validator: (v) => Validators.required(v, 'Item name'),
+                ),
+                const SizedBox(height: 16),
+                CustomTextField(
+                  controller: _person,
+                  labelText: 'Contact person',
+                  hintText: 'Enter contact name',
+                  prefixIcon:
+                  const Icon(Icons.person_outline, color: Colors.black54),
+                  validator: (v) => Validators.required(v, 'Contact person'),
+                ),
+                const SizedBox(height: 16),
+                CustomTextField(
+                  controller: _date,
+                  labelText: 'Return date',
+                  hintText: 'DD.MM.YYYY',
+                  prefixIcon: const Icon(Icons.calendar_today_outlined,
+                      color: Colors.black54),
+                  readOnly: true,
+                  onTap: _pickDate,
+                  validator: (v) => Validators.required(v, 'Return date'),
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.only(left: 24.0, right: 24.0, bottom: 24.0, top: 8.0),
-          child: PrimaryButton(
-            text: 'Save',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ItemDetailsScreen(
-                    title: _nameController.text,
-                    imageUrl: 'assets/images/3.png',
-                    updatedText: 'Updated 2 days ago',
-                    dateText: _dateController.text,
-                  ),
-                ),
-              );
-            },
-          ),
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: PrimaryButton(text: 'Save', onPressed: _save),
         ),
       ),
     );

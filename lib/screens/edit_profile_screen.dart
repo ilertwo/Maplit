@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import '../core/utils/validators.dart';
 import '../core/widgets/custom_text_field.dart';
 import '../core/widgets/primary_button.dart';
-import '../data/repositories/auth_repository.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -13,7 +14,6 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _auth = AuthRepository();
 
   late final TextEditingController _name;
   late final TextEditingController _email;
@@ -26,17 +26,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final String? _initialPhoto;
 
   String? _selectedPhoto;
-  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    final user = _auth.currentUser;
-    _initialName = user?.displayName ?? '';
-    _initialPhoto = user?.photoURL;
+    final auth = context.read<AuthProvider>();
+    _initialName = auth.user?.displayName ?? '';
+    _initialPhoto = auth.photoUrl;
 
     _name = TextEditingController(text: _initialName);
-    _email = TextEditingController(text: user?.email ?? '');
+    _email = TextEditingController(text: auth.email);
     _selectedPhoto = _initialPhoto;
 
     _name.addListener(_onFieldChanged);
@@ -91,32 +90,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _save() async {
     if (!_hasChanges) return;
     if (!_formKey.currentState!.validate()) return;
-    final user = _auth.currentUser;
-    if (user == null) return;
 
-    setState(() => _isLoading = true);
-    try {
-      if (_nameChanged) {
-        await _auth.updateDisplayName(_name.text.trim());
+    final auth = context.read<AuthProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    if (_nameChanged || _photoChanged) {
+      final ok = await auth.updateProfile(
+        name: _nameChanged ? _name.text.trim() : null,
+        photoUrl: _photoChanged ? _selectedPhoto : null,
+      );
+      if (!ok) {
+        messenger.showSnackBar(SnackBar(content: Text(auth.error ?? 'Error')));
+        return;
       }
-      if (_photoChanged) {
-        await _auth.updatePhotoUrl(_selectedPhoto!);
-      }
-      if (_passwordChanged) {
-        await _auth.changePassword(
-          currentPassword: _currentPassword.text,
-          newPassword: _newPassword.text,
-        );
-      }
-      if (!mounted) return;
-      _showMessage('Profile updated');
-      Navigator.pop(context);
-    } on AuthFailure catch (e) {
-      if (!mounted) return;
-      _showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
+    if (_passwordChanged) {
+      final ok = await auth.changePassword(
+        _currentPassword.text,
+        _newPassword.text,
+      );
+      if (!ok) {
+        messenger.showSnackBar(SnackBar(content: Text(auth.error ?? 'Error')));
+        return;
+      }
+    }
+    messenger.showSnackBar(const SnackBar(content: Text('Profile updated')));
+    //navigator.pop();
   }
 
   // ---------- UI ----------
@@ -135,6 +135,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = context.watch<AuthProvider>().isLoading;
     return Scaffold(
       backgroundColor: const Color(0xFFFAF8FC),
       appBar: AppBar(
@@ -142,7 +143,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black87),
-          onPressed: _isLoading ? null : () => Navigator.pop(context),
+          onPressed: isLoading ? null : () => Navigator.pop(context),
         ),
         title: const Text(
           'Edit profile',
@@ -180,7 +181,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   labelText: 'Paste your HTTPS link to a photo',
                   hintText: 'https://example.com/photo.png',
                   keyboardType: TextInputType.url,
-                  enabled: !_isLoading,
+                  enabled: !isLoading,
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.check, color: Color(0xFF6B4FA0)),
                     tooltip: 'Preview',
@@ -195,7 +196,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   controller: _name,
                   labelText: 'Name',
                   hintText: 'Enter your name',
-                  enabled: !_isLoading,
+                  enabled: !isLoading,
                   validator: (v) => Validators.required(v, 'Name'),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.cancel_outlined,
@@ -224,7 +225,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   labelText: 'Current password',
                   hintText: 'Enter current password',
                   obscureText: true,
-                  enabled: !_isLoading,
+                  enabled: !isLoading,
                   validator: (v) => _newPassword.text.isNotEmpty
                       ? Validators.required(v, 'Current password')
                       : null,
@@ -235,7 +236,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   labelText: 'New password',
                   hintText: 'At least 6 characters',
                   obscureText: true,
-                  enabled: !_isLoading,
+                  enabled: !isLoading,
                   validator: (v) =>
                   (v == null || v.isEmpty) ? null : Validators.password(v),
                 ),
@@ -245,7 +246,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   labelText: 'Repeat new password',
                   hintText: 'Repeat new password',
                   obscureText: true,
-                  enabled: !_isLoading,
+                  enabled: !isLoading,
                   validator: Validators.confirm(() => _newPassword.text),
                 ),
                 const SizedBox(height: 20),
@@ -274,8 +275,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
           child: PrimaryButton(
             text: 'Save',
-            isLoading: _isLoading,
-            onPressed: (_isLoading || !_hasChanges) ? null : _save,
+            isLoading: isLoading,
+            onPressed: (isLoading || !_hasChanges) ? null : _save,
           ),
         ),
       ),

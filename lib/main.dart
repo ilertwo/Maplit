@@ -1,11 +1,15 @@
 import 'dart:ui';
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'data/repositories/auth_repository.dart';
+import 'data/storage/settings_storage.dart';
 import 'firebase_options.dart';
+import 'providers/auth_provider.dart';
+import 'providers/loan_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 
@@ -19,7 +23,23 @@ Future<void> main() async {
     return true;
   };
 
-  runApp(const MyApp());
+  final prefs = await SharedPreferences.getInstance();
+  final storage = SettingsStorage(prefs);
+
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<SettingsStorage>.value(value: storage),
+        ChangeNotifierProvider<AuthProvider>(
+          create: (_) => AuthProvider(AuthRepository()),
+        ),
+        ChangeNotifierProvider<LoanProvider>(
+          create: (_) => LoanProvider(storage)..load(),
+        ),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -33,15 +53,9 @@ class MyApp extends StatelessWidget {
       navigatorObservers: [
         FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance),
       ],
-      home: StreamBuilder<User?>(
-        stream: AuthRepository().authStateChanges,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Scaffold(
-                body: Center(child: CircularProgressIndicator()));
-          }
-          return snapshot.hasData ? const HomeScreen() : const LoginScreen();
-        },
+      home: Consumer<AuthProvider>(
+        builder: (context, auth, _) =>
+        auth.isLoggedIn ? const HomeScreen() : const LoginScreen(),
       ),
     );
   }

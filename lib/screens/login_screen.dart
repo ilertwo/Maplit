@@ -5,9 +5,9 @@ import '../core/widgets/auth_header.dart';
 import '../core/widgets/custom_text_field.dart';
 import '../core/widgets/primary_button.dart';
 import '../core/widgets/secondary_button.dart';
-import '../data/repositories/auth_repository.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import 'forgot_screen.dart';
-import 'home_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -20,8 +20,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _auth = AuthRepository();
-  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -32,31 +30,22 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isLoading = true);
-    try {
-      await _auth.signIn(email: _email.text, password: _password.text);
+    final auth = context.read<AuthProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    final ok = await auth.signIn(_email.text, _password.text);
+    if (ok) {
       await FirebaseAnalytics.instance.logLogin(loginMethod: 'email');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Signed in')));
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-            settings: const RouteSettings(name: 'home'),
-            builder: (_) => const HomeScreen()),
-            (route) => false,
-      );
-    } on AuthFailure catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+      messenger.showSnackBar(const SnackBar(content: Text('Signed in')));
+      // Корінь (Consumer у main.dart) сам покаже HomeScreen
+    } else {
+      messenger.showSnackBar(SnackBar(content: Text(auth.error ?? 'Error')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = context.watch<AuthProvider>().isLoading;
     return Scaffold(
       backgroundColor: const Color(0xFFFAF8FC),
       body: SafeArea(
@@ -94,7 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: _isLoading
+                        onPressed: isLoading
                             ? null
                             : () => Navigator.push(
                           context,
@@ -107,13 +96,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                     PrimaryButton(
                       text: 'Log in',
-                      isLoading: _isLoading,
-                      onPressed: _isLoading ? null : _submit,
+                      isLoading: isLoading,
+                      onPressed: isLoading ? null : _submit,
                     ),
                     const SizedBox(height: 12),
                     SecondaryButton(
                       text: 'Sign up',
-                      onPressed: _isLoading
+                      onPressed: isLoading
                           ? () {}
                           : () => Navigator.push(
                         context,
