@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'config/app_config.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/loan_repository.dart';
 import 'data/repositories/storage_repository.dart';
@@ -61,8 +62,16 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Maplit',
+      title: AppConfig.isDev ? 'Maplit Dev' : 'Maplit',
       debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        if (!AppConfig.isDev) return child!;
+        return Banner(
+          message: 'DEV',
+          location: BannerLocation.topEnd,
+          child: child!,
+        );
+      },
       navigatorObservers: [
         FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance),
       ],

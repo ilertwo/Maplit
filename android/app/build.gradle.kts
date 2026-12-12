@@ -40,6 +40,22 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+    buildFeatures {
+        resValues = true
+    }
+
+    flavorDimensions += "environment"
+    productFlavors {
+        create("dev") {
+            dimension = "environment"
+            versionNameSuffix = "-dev"
+            resValue("string", "app_name", "Maplit Dev")
+        }
+        create("prod") {
+            dimension = "environment"
+            resValue("string", "app_name", "Maplit")
+        }
+    }
 }
 
 kotlin {
