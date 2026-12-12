@@ -4,10 +4,10 @@ import '../core/utils/date_format.dart';
 import '../core/utils/validators.dart';
 import '../core/widgets/custom_text_field.dart';
 import '../core/widgets/image_picker_sheet.dart';
+import '../core/widgets/loan_image.dart';
 import '../core/widgets/primary_button.dart';
 import '../models/loan_item.dart';
 import '../providers/loan_provider.dart';
-import '../core/widgets/loan_image.dart';
 
 class AddItemScreen extends StatefulWidget {
   const AddItemScreen({super.key});
@@ -24,7 +24,8 @@ class _AddItemScreenState extends State<AddItemScreen> {
 
   LoanType _type = LoanType.lent; // Lend = "Give this to me"
   DateTime? _dueDate;
-  String _image = 'assets/images/6.png';
+  String? _image;
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -55,25 +56,35 @@ class _AddItemScreenState extends State<AddItemScreen> {
     if (path != null) setState(() => _image = path);
   }
 
-  void _save() {
-    if (!_formKey.currentState!.validate()) return;
-    context.read<LoanProvider>().add(
-      title: _name.text,
-      contact: _person.text,
-      type: _type,
-      dueDate: _dueDate!,
-      imageAsset: _image,
-    );
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Item added')));
-    Navigator.pop(context);
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate() || _isSaving) return;
+    setState(() => _isSaving = true);
+
+    try {
+      await context.read<LoanProvider>().add(
+        title: _name.text,
+        contact: _person.text,
+        type: _type,
+        dueDate: _dueDate!,
+        imageAsset: _image ?? 'assets/images/1.png',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Item added')));
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
   }
 
   Widget _typeOption(String label, LoanType value, BorderRadius radius) {
     final selected = _type == value;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _type = value),
+        onTap: _isSaving ? null : () => setState(() => _type = value),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
@@ -110,7 +121,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black87),
-          onPressed: () => Navigator.pop(context),
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
         ),
         title: const Text(
           'Add an item',
@@ -131,9 +142,40 @@ class _AddItemScreenState extends State<AddItemScreen> {
               children: [
                 Stack(
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: LoanImage(_image, height: 190, width: double.infinity),
+                    GestureDetector(
+                      onTap: _isSaving ? null : _pickImage,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: _image != null
+                            ? LoanImage(
+                          _image!,
+                          height: 190,
+                          width: double.infinity,
+                        )
+                            : Container(
+                          height: 190,
+                          width: double.infinity,
+                          color: const Color(0xFFEFE7F8),
+                          child: const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_photo_alternate_outlined,
+                                size: 44,
+                                color: Color(0xFF6B4FA0),
+                              ),
+                              SizedBox(height: 8),
+                              Text(
+                                'Tap to add photo',
+                                style: TextStyle(
+                                  color: Color(0xFF6B4FA0),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                     Positioned(
                       bottom: 4,
@@ -149,7 +191,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                           padding: EdgeInsets.zero,
                           icon: const Icon(Icons.edit,
                               color: Colors.white, size: 20),
-                          onPressed: _pickImage,
+                          onPressed: _isSaving ? null : _pickImage,
                         ),
                       ),
                     ),
@@ -161,6 +203,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   labelText: 'Item name',
                   hintText: 'Item name',
                   prefixIcon: const Icon(Icons.search, color: Colors.black54),
+                  enabled: !_isSaving,
                   validator: (v) => Validators.required(v, 'Item name'),
                 ),
                 const SizedBox(height: 16),
@@ -170,6 +213,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   hintText: 'Contact person',
                   prefixIcon:
                   const Icon(Icons.person_outline, color: Colors.black54),
+                  enabled: !_isSaving,
                   validator: (v) => Validators.required(v, 'Contact person'),
                 ),
                 const SizedBox(height: 16),
@@ -181,11 +225,19 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   ),
                   child: Row(
                     children: [
-                      _typeOption('Lend', LoanType.lent,
-                          const BorderRadius.horizontal(left: Radius.circular(4))),
-                      Container(width: 1, height: 48, color: Colors.grey.shade400),
-                      _typeOption('Borrow', LoanType.borrowed,
-                          const BorderRadius.horizontal(right: Radius.circular(4))),
+                      _typeOption(
+                        'Lend',
+                        LoanType.lent,
+                        const BorderRadius.horizontal(left: Radius.circular(4)),
+                      ),
+                      Container(
+                          width: 1, height: 48, color: Colors.grey.shade400),
+                      _typeOption(
+                        'Borrow',
+                        LoanType.borrowed,
+                        const BorderRadius.horizontal(
+                            right: Radius.circular(4)),
+                      ),
                     ],
                   ),
                 ),
@@ -197,6 +249,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   prefixIcon: const Icon(Icons.calendar_today_outlined,
                       color: Colors.black54),
                   readOnly: true,
+                  enabled: !_isSaving,
                   onTap: _pickDate,
                   validator: (v) => Validators.required(v, 'Return date'),
                 ),
@@ -209,7 +262,11 @@ class _AddItemScreenState extends State<AddItemScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-          child: PrimaryButton(text: 'Save', onPressed: _save),
+          child: PrimaryButton(
+            text: 'Save',
+            isLoading: _isSaving,
+            onPressed: _isSaving ? null : _save,
+          ),
         ),
       ),
     );

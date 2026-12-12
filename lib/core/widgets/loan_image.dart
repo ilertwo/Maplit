@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 class LoanImage extends StatelessWidget {
@@ -14,7 +15,8 @@ class LoanImage extends StatelessWidget {
         this.fit = BoxFit.cover,
       });
 
-  bool get _isNetwork => path.startsWith('https://');
+  bool get _isNetwork =>
+      path.startsWith('http://') || path.startsWith('https://');
 
   Widget _placeholder() => Container(
     height: height,
@@ -24,24 +26,24 @@ class LoanImage extends StatelessWidget {
     child: const Icon(Icons.broken_image_outlined, color: Color(0xFF6B4FA0)),
   );
 
+  Widget _loading() => Container(
+    height: height,
+    width: width,
+    color: const Color(0xFFEFE7F8),
+    alignment: Alignment.center,
+    child: const CircularProgressIndicator(strokeWidth: 2),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (_isNetwork) {
-      return Image.network(
-        path,
+      return CachedNetworkImage(
+        imageUrl: path,
         height: height,
         width: width,
         fit: fit,
-        loadingBuilder: (context, child, progress) => progress == null
-            ? child
-            : Container(
-          height: height,
-          width: width,
-          color: const Color(0xFFEFE7F8),
-          alignment: Alignment.center,
-          child: const CircularProgressIndicator(strokeWidth: 2),
-        ),
-        errorBuilder: (_, __, ___) => _placeholder(),
+        placeholder: (_, __) => _loading(),
+        errorWidget: (_, __, ___) => _placeholder(),
       );
     }
     return Image.asset(

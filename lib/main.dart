@@ -5,7 +5,10 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/repositories/auth_repository.dart';
+import 'data/repositories/loan_repository.dart';
+import 'data/repositories/storage_repository.dart';
 import 'data/storage/settings_storage.dart';
 import 'firebase_options.dart';
 import 'providers/auth_provider.dart';
@@ -17,6 +20,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
+  await Supabase.initialize(
+    url: 'https://yjencwzzkdikawjpvtsn.supabase.co',
+    anonKey: 'sb_publishable_4HTuME8I_1V7FXWBj--LVQ_blvZQoZ9',
+  );
+
   FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
   PlatformDispatcher.instance.onError = (error, stack) {
     FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
@@ -25,16 +33,21 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final storage = SettingsStorage(prefs);
+  final loanRepo = LoanRepository();
+  final storageRepo = StorageRepository();
 
   runApp(
     MultiProvider(
       providers: [
         Provider<SettingsStorage>.value(value: storage),
+        Provider<LoanRepository>.value(value: loanRepo),
+        Provider<StorageRepository>.value(value: storageRepo),
         ChangeNotifierProvider<AuthProvider>(
-          create: (_) => AuthProvider(AuthRepository()),
+          create: (_) => AuthProvider(AuthRepository(), storageRepo),
         ),
-        ChangeNotifierProvider<LoanProvider>(
-          create: (_) => LoanProvider(storage)..load(),
+        ChangeNotifierProxyProvider<AuthProvider, LoanProvider>(
+          create: (_) => LoanProvider(storage, loanRepo, storageRepo),
+          update: (_, auth, loans) => loans!..bindUser(auth.user?.uid),
         ),
       ],
       child: const MyApp(),

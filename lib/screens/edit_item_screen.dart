@@ -4,10 +4,10 @@ import '../core/utils/date_format.dart';
 import '../core/utils/validators.dart';
 import '../core/widgets/custom_text_field.dart';
 import '../core/widgets/image_picker_sheet.dart';
+import '../core/widgets/loan_image.dart';
 import '../core/widgets/primary_button.dart';
 import '../models/loan_item.dart';
 import '../providers/loan_provider.dart';
-import '../core/widgets/loan_image.dart';
 
 class EditItemScreen extends StatefulWidget {
   final String itemId;
@@ -35,7 +35,7 @@ class _EditItemScreenState extends State<EditItemScreen> {
     _person = TextEditingController(text: _item.contact);
     _dueDate = _item.dueDate;
     _date = TextEditingController(text: formatDate(_dueDate));
-    _image = _item.imageAsset;
+    _image = _item.imageUrl;
   }
 
   @override
@@ -66,16 +66,17 @@ class _EditItemScreenState extends State<EditItemScreen> {
     if (path != null) setState(() => _image = path);
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    context.read<LoanProvider>().update(
+    await context.read<LoanProvider>().update(
       _item.copyWith(
         title: _name.text.trim(),
         contact: _person.text.trim(),
         dueDate: _dueDate,
-        imageAsset: _image,
+        imageUrl: _image,
       ),
     );
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Item updated')));
     Navigator.pop(context);
@@ -119,7 +120,8 @@ class _EditItemScreenState extends State<EditItemScreen> {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(16),
-                      child: LoanImage(_image, height: 190, width: double.infinity),
+                      child:
+                      LoanImage(_image, height: 190, width: double.infinity),
                     ),
                     Positioned(
                       bottom: 4,

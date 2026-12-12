@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+import '../../providers/loan_provider.dart';
 import 'loan_image.dart';
 
 const kLoanImages = [
@@ -32,13 +35,46 @@ class _PickerSheet extends StatefulWidget {
 
 class _PickerSheetState extends State<_PickerSheet> {
   final _url = TextEditingController();
+  final _picker = ImagePicker();
+
   String? _preview;
   String? _error;
+  bool _isUploading = false;
 
   @override
   void dispose() {
     _url.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickAndUpload(ImageSource source) async {
+    final file = await _picker.pickImage(
+      source: source,
+      imageQuality: 80,
+      maxWidth: 1200,
+    );
+    if (file == null || !mounted) return;
+
+    setState(() {
+      _isUploading = true;
+      _error = null;
+    });
+
+    try {
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      final publicUrl = await context
+          .read<LoanProvider>()
+          .uploadItemImage(bytes, file.name);
+      if (!mounted) return;
+      Navigator.pop(context, publicUrl);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isUploading = false;
+        _error = 'Upload failed: $e';
+      });
+    }
   }
 
   void _showPreview() {
@@ -74,6 +110,32 @@ class _PickerSheetState extends State<_PickerSheet> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
+              if (_isUploading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickAndUpload(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Gallery'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickAndUpload(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_outlined),
+                        label: const Text('Camera'),
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 16),
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -87,7 +149,9 @@ class _PickerSheetState extends State<_PickerSheet> {
                   final path = kLoanImages[i];
                   final isSelected = path == widget.selected;
                   return GestureDetector(
-                    onTap: () => Navigator.pop(context, path),
+                    onTap: _isUploading
+                        ? null
+                        : () => Navigator.pop(context, path),
                     child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12),
@@ -115,6 +179,7 @@ class _PickerSheetState extends State<_PickerSheet> {
               TextField(
                 controller: _url,
                 keyboardType: TextInputType.url,
+                enabled: !_isUploading,
                 decoration: InputDecoration(
                   hintText: 'https://example.com/photo.png',
                   errorText: _error,
@@ -136,7 +201,8 @@ class _PickerSheetState extends State<_PickerSheet> {
                 const SizedBox(height: 12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: LoanImage(_preview!, height: 150, width: double.infinity),
+                  child: LoanImage(_preview!,
+                      height: 150, width: double.infinity),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(

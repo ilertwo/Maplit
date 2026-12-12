@@ -1,14 +1,18 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
+import '../data/repositories/loan_repository.dart';
+import '../data/repositories/storage_repository.dart';
 import '../data/storage/settings_storage.dart';
 import '../models/loan_item.dart';
-import '../core/widgets/loan_image.dart';
 
 enum LoanSort { dueDate, title, recent }
 
 class LoanProvider extends ChangeNotifier {
   final SettingsStorage _storage;
+  final LoanRepository _loanRepo;
+  final StorageRepository _storageRepo;
 
-  LoanProvider(this._storage) {
+  LoanProvider(this._storage, this._loanRepo, this._storageRepo) {
     _sort = LoanSort.values.firstWhere(
           (s) => s.name == _storage.sortName,
       orElse: () => LoanSort.dueDate,
@@ -16,19 +20,29 @@ class LoanProvider extends ChangeNotifier {
   }
 
   final List<LoanItem> _items = [];
+  StreamSubscription<List<LoanItem>>? _sub;
+  String? _userId;
+
   bool _isLoading = false;
+  String? _error;
   String _query = '';
   LoanSort _sort = LoanSort.dueDate;
 
   bool get isLoading => _isLoading;
+  String? get error => _error;
   LoanSort get sort => _sort;
   String get query => _query;
 
-  // Лічильники для головного екрана та профілю
   int count(LoanType type) =>
       _items.where((i) => i.type == type && !i.isReturned).length;
 
-  // Список для вкладки: пошук + сортування
+  int get dueSoonCount {
+    final limit = DateTime.now().add(const Duration(days: 7));
+    return _items
+        .where((i) => !i.isReturned && i.dueDate.isBefore(limit))
+        .length;
+  }
+
   List<LoanItem> byType(LoanType type) {
     final q = _query.trim().toLowerCase();
     final list = _items
@@ -38,6 +52,7 @@ class LoanProvider extends ChangeNotifier {
         i.title.toLowerCase().contains(q) ||
         i.contact.toLowerCase().contains(q))
         .toList();
+
     switch (_sort) {
       case LoanSort.dueDate:
         list.sort((a, b) => a.dueDate.compareTo(b.dueDate));
@@ -57,13 +72,43 @@ class LoanProvider extends ChangeNotifier {
     return null;
   }
 
-  // Імітація завантаження з сервера
-  Future<void> load() async {
+  // Підписка на колекцію позик поточного користувача у Cloud Firestore
+  void bindUser(String? userId) {
+    if (_userId == userId) return;
+    _userId = userId;
+    _sub?.cancel();
+    _items.clear();
+    _error = null;
+
+    if (userId == null) {
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
+
     _isLoading = true;
     notifyListeners();
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (_items.isEmpty) _items.addAll(_seed());
-    _isLoading = false;
+
+    _sub = _loanRepo.watchLoans(userId).listen(
+          (remoteItems) {
+        _items
+          ..clear()
+          ..addAll(remoteItems);
+        _isLoading = false;
+        _error = null;
+        notifyListeners();
+      },
+      onError: (e) {
+        _error = e.toString();
+        _isLoading = false;
+        notifyListeners();
+      },
+    );
+  }
+
+  void setQuery(String value) {
+    if (value == _query) return;
+    _query = value;
     notifyListeners();
   }
 
@@ -73,72 +118,59 @@ class LoanProvider extends ChangeNotifier {
     await _storage.setSortName(value.name);
   }
 
-  void add({
+  // Завантаження фото предмета у Supabase Storage
+  Future<String> uploadItemImage(Uint8List bytes, String fileName) {
+    final uid = _userId ?? 'guest';
+    return _storageRepo.uploadImage(
+      bytes: bytes,
+      folder: 'items/$uid',
+      fileName: fileName,
+    );
+  }
+
+  Future<void> add({
     required String title,
     required String contact,
     required LoanType type,
     required DateTime dueDate,
     required String imageAsset,
-  }) {
-    _items.add(LoanItem(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+  }) async {
+    final uid = _userId;
+    if (uid == null) return;
+
+    final item = LoanItem(
+      id: '',
       title: title.trim(),
       contact: contact.trim(),
       type: type,
       dueDate: dueDate,
       updatedAt: DateTime.now(),
-      imageAsset: imageAsset,
-    ));
-    notifyListeners();
+      imageUrl: imageAsset,
+    );
+    await _loanRepo.addLoan(uid, item);
   }
 
-  void update(LoanItem updated) {
-    final index = _items.indexWhere((i) => i.id == updated.id);
-    if (index == -1) return;
-    _items[index] = updated;
-    notifyListeners();
+  Future<void> update(LoanItem updated) async {
+    final uid = _userId;
+    if (uid == null) return;
+    await _loanRepo.updateLoan(uid, updated);
   }
 
-  void delete(String id) {
-    _items.removeWhere((i) => i.id == id);
-    notifyListeners();
+  Future<void> delete(String id) async {
+    final uid = _userId;
+    if (uid == null) return;
+    await _loanRepo.deleteLoan(uid, id);
   }
 
-  void markReturned(String id) {
+  Future<void> markReturned(String id) async {
     final item = byId(id);
     if (item == null) return;
-    update(item.copyWith(isReturned: true));
+    await update(item.copyWith(isReturned: true));
   }
 
-  List<LoanItem> _seed() {
-    final now = DateTime.now();
-    LoanItem make(String id, String title, String contact, LoanType type,
-        int dueInDays, int updatedDaysAgo, int image) =>
-        LoanItem(
-          id: id,
-          title: title,
-          contact: contact,
-          type: type,
-          dueDate: now.add(Duration(days: dueInDays)),
-          updatedAt: now.subtract(Duration(days: updatedDaysAgo)),
-          imageAsset: 'assets/images/$image.png',
-        );
-    return [
-      make('1', 'Pen', 'Olha', LoanType.borrowed, 5, 2, 1),
-      make('2', 'Zhytomyr', 'Andrii', LoanType.borrowed, 12, 9, 2),
-      make('3', 'Hair dryer', 'Sofia', LoanType.borrowed, 20, 30, 6),
-      make('4', 'Hair dryer', 'Roma', LoanType.lent, 0, 3, 3),
-      make('5', 'left sock', 'Olena', LoanType.lent, 3, 1, 4),
-      make('6', 'Jabka', 'Ivan', LoanType.lent, 15, 14, 5),
-    ];
-  }
-  int get dueSoonCount {
-    final limit = DateTime.now().add(const Duration(days: 7));
-    return _items.where((i) => !i.isReturned && i.dueDate.isBefore(limit)).length;
-  }
-  void setQuery(String value) {
-    if (value == _query) return;
-    _query = value;
-    notifyListeners();
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
   }
 }
