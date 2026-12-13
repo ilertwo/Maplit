@@ -1,18 +1,106 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../core/utils/date_format.dart';
 import '../core/widgets/bottom_navigation_bar.dart';
+import '../core/widgets/custom_text_field.dart';
 import '../core/widgets/item_card.dart';
 import '../core/widgets/section_header.dart';
-import 'profile_screen.dart';
-import 'item_details_screen.dart';
+import '../models/loan_item.dart';
+import '../providers/auth_provider.dart';
+import '../providers/loan_provider.dart';
 import 'add_item_screen.dart';
+import 'item_details_screen.dart';
+import 'profile_screen.dart';
 
-class HomeScreen extends StatelessWidget {
-  static const String _userName = 'Artem';
-
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final TextEditingController _search;
+
+  @override
+  void initState() {
+    super.initState();
+    final loans = context.read<LoanProvider>();
+    _search = TextEditingController(text: loans.query)
+      ..addListener(() => loans.setQuery(_search.text));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 12) return 'Good morning';
+    if (h < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  Widget _section(String title, LoanType type, LoanProvider loans) {
+    final items = loans.byType(type);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(title: title, count: loans.count(type).toString()),
+        const SizedBox(height: 12),
+        if (items.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Text('No items found',
+                style: TextStyle(fontSize: 13, color: Color(0xFF7A7A7A))),
+          )
+        else
+          SizedBox(
+            height: 170,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, i) {
+                final item = items[i];
+                final isBorrowed = item.type == LoanType.borrowed;
+                return ItemCard(
+                  title: item.title,
+                  subtitle: isBorrowed
+                      ? 'Updated ${formatShort(item.updatedAt)}'
+                      : '${item.contact} · ${formatShort(item.updatedAt)}',
+                  status: item.isOverdue
+                      ? 'Overdue'
+                      : isBorrowed
+                      ? 'Return by ${formatShort(item.dueDate)}'
+                      : 'Pick up ${formatShort(item.dueDate)}',
+                  statusColor: item.isOverdue
+                      ? const Color(0xFFB3261E)
+                      : const Color(0xFF2E7D32),
+                  imageUrl: item.imageAsset,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      settings: const RouteSettings(name: 'item_details'),
+                      builder: (_) => ItemDetailsScreen(itemId: item.id),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final loans = context.watch<LoanProvider>();
+    final userName = context.watch<AuthProvider>().displayName;
+    final due = loans.dueSoonCount;
+
     return Scaffold(
       backgroundColor: const Color(0xFFFAF8FC),
       appBar: AppBar(
@@ -26,173 +114,81 @@ class HomeScreen extends StatelessWidget {
           'Home',
           style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold),
         ),
+        actions: [
+          PopupMenuButton<LoanSort>(
+            icon: const Icon(Icons.sort, color: Colors.black87),
+            tooltip: 'Sort',
+            initialValue: loans.sort,
+            onSelected: loans.setSort,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: LoanSort.dueDate, child: Text('By return date')),
+              PopupMenuItem(value: LoanSort.title, child: Text('By name')),
+              PopupMenuItem(value: LoanSort.recent, child: Text('Recently updated')),
+            ],
+          ),
+        ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+      body: loans.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+        padding:
+        const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Good morning, $_userName',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E1E1E),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Two items need your attention this week.',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF7A7A7A)),
-                    ),
-                  ],
-                ),
-              ],
+            Text(
+              '${_greeting()}, $userName',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1E1E1E),
+              ),
             ),
-            const SizedBox(height: 24),
-
-            // Секція "I borrowed"
-            const SectionHeader(
-              title: 'I borrowed',
-              count: '5',
+            const SizedBox(height: 4),
+            Text(
+              due == 0
+                  ? 'Nothing is due this week.'
+                  : '$due ${due == 1 ? 'item needs' : 'items need'} your attention this week.',
+              style: const TextStyle(
+                  fontSize: 13, color: Color(0xFF7A7A7A)),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 170,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  ItemCard(
-                    title: 'Pen',
-                    subtitle: 'Updated Sep 28',
-                    status: 'Return by Oct 03',
-                    statusColor: const Color(0xFF2E7D32),
-                    imageUrl: 'assets/images/1.png',
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ItemDetailsScreen(
-                            title: 'Pen',
-                            imageUrl: 'assets/images/1.png',
-                            updatedText: 'Updated 2 days ago',
-                            dateText: '03.09.2026',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(width: 12),
-                  ItemCard(
-                    title: 'Zhytomyr',
-                    subtitle: 'Updated Sep 26',
-                    status: 'With you · 6 days',
-                    statusColor: const Color(0xFF2E7D32),
-                    imageUrl: 'assets/images/2.png',
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ItemDetailsScreen(
-                            title: 'Zhytomyr',
-                            imageUrl: 'assets/images/2.png',
-                            updatedText: 'Updated 2 days ago',
-                            dateText: '26.09.2026',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+            const SizedBox(height: 20),
+            CustomTextField(
+              controller: _search,
+              labelText: 'Search',
+              hintText: 'Item or person',
+              prefixIcon: const Icon(Icons.search, color: Colors.black54),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                icon: const Icon(Icons.cancel_outlined,
+                    color: Colors.black54),
+                onPressed: _search.clear,
               ),
             ),
             const SizedBox(height: 24),
-
-            // Секція "Give this to me"
-            const SectionHeader(
-              title: 'Give this to me',
-              count: '4',
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 170,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  ItemCard(
-                    title: 'Hair dryer',
-                    subtitle: 'Roma · Sep 25',
-                    status: 'Pick up today',
-                    statusColor: const Color(0xFF2E7D32),
-                    imageUrl: 'assets/images/3.png',
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ItemDetailsScreen(
-                            title: 'Hair dryer',
-                            imageUrl: 'assets/images/3.png',
-                            updatedText: 'Updated 2 days ago',
-                            dateText: '25.09.2026',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(width: 12),
-                  ItemCard(
-                    title: 'left sock',
-                    subtitle: 'Olena · Sep 22',
-                    status: 'Ready to collect',
-                    statusColor: const Color(0xFF2E7D32),
-                    imageUrl: 'assets/images/4.png',
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ItemDetailsScreen(
-                            title: 'left sock',
-                            imageUrl: 'assets/images/4.png',
-                            updatedText: 'Updated 2 days ago',
-                            dateText: '22.09.2026',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 80), // Відступ для нижньої панелі
+            _section('I borrowed', LoanType.borrowed, loans),
+            const SizedBox(height: 24),
+            _section('Give this to me', LoanType.lent, loans),
+            const SizedBox(height: 80),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: const Color(0xFFEFE7F8),
         elevation: 0,
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const AddItemScreen()),
-          );
-        },
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AddItemScreen()),
+        ),
         child: const Icon(Icons.add, color: Color(0xFF6B4FA0)),
       ),
-      // Нижня панель навігації
       bottomNavigationBar: CustomBottomNavBar(
         selectedIndex: 0,
-        onProfileTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ProfileScreen()),
-          );
-        },
+        onProfileTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ProfileScreen()),
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'loan_image.dart';
 
 class ItemCard extends StatelessWidget {
   final String title;
@@ -34,7 +35,7 @@ class ItemCard extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-              child: Image.asset(
+              child: LoanImage(
                 imageUrl,
                 height: 80,
                 width: double.infinity,

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import '../core/utils/validators.dart';
 import '../core/widgets/custom_text_field.dart';
 import '../core/widgets/primary_button.dart';
-import '../data/repositories/auth_repository.dart';
-import 'login_screen.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 
 class ForgotScreen extends StatefulWidget {
   const ForgotScreen({super.key});
@@ -15,8 +15,6 @@ class ForgotScreen extends StatefulWidget {
 class _ForgotScreenState extends State<ForgotScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
-  final _auth = AuthRepository();
-  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -26,26 +24,23 @@ class _ForgotScreenState extends State<ForgotScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isLoading = true);
-    try {
-      await _auth.sendPasswordReset(_email.text);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('If this email is registered, a reset link was sent')),
-      );
-      Navigator.pop(context);
-    } on AuthFailure catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+    final auth = context.read<AuthProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    final ok = await auth.sendPasswordReset(_email.text);
+    if (ok) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('If this email is registered, a reset link was sent')));
+      navigator.pop();
+    } else {
+      messenger.showSnackBar(SnackBar(content: Text(auth.error ?? 'Error')));
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) {final isLoading = context.watch<AuthProvider>().isLoading;
+
     return Scaffold(
       backgroundColor: const Color(0xFFFAF8FC),
       appBar: AppBar(
@@ -53,7 +48,7 @@ class _ForgotScreenState extends State<ForgotScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black87),
-          onPressed: _isLoading ? null : () => Navigator.pop(context),
+          onPressed: isLoading ? null : () => Navigator.pop(context),
         ),
       ),
       body: SafeArea(
@@ -75,13 +70,13 @@ class _ForgotScreenState extends State<ForgotScreen> {
                   hintText: 'you@example.com',
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
-                  enabled: !_isLoading,
+                  enabled: !isLoading,
                   validator: Validators.email,
                 ),
                 const SizedBox(height: 16),
                 PrimaryButton(
                   text: 'Confirm',
-                  isLoading: _isLoading,
+                  isLoading: isLoading,
                   onPressed: _submit,
                 ),
                 const Spacer(),

@@ -53,7 +53,7 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyCGjdhKMJ8CWJ1l0N9fQ07E-FY20TPspuc',
+    apiKey: 'AIzaSyC1AOB5Cc_64atQJ9ycst8CLVTuiKvFTTc',
     appId: '1:786016721458:android:e0ef01e4d2f0e9b8207a2b',
     messagingSenderId: '786016721458',
     projectId: 'maplit-app-dfb53',
